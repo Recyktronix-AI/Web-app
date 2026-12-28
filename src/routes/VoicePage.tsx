@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -86,6 +86,10 @@ export function VoicePage() {
   const [error, setError] = useState<string | null>(null);
   const [clapEnabled, setClapEnabled] = useState(true);
   const [awake, setAwake] = useState(false);
+  const [sessionActive, setSessionActive] = useState(false);
+  const [recEnabled, setRecEnabled] = useState(false);
+  const [sessionBusy, setSessionBusy] = useState(false);
+  const [sessionText, setSessionText] = useState("");
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const finalTextRef = useRef("");
@@ -133,6 +137,75 @@ export function VoicePage() {
     [language, ttsSupported],
   );
 
+  const playB64Audio = useCallback((b64?: string, mime?: string) => {
+    if (!b64) return;
+    try {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: mime || "audio/wav" });
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => URL.revokeObjectURL(url);
+      audio.onerror = () => URL.revokeObjectURL(url);
+      void audio.play().catch(() => {});
+    } catch { /* ignore */ }
+  }, []);
+
+  const refreshVoiceStatus = useCallback(async () => {
+    try {
+      const s = await api.voiceStatus();
+      setSessionActive(Boolean(s.active));
+      setRecEnabled(Boolean(s.rec_enabled));
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
+    if (isLoggedIn) void refreshVoiceStatus();
+  }, [isLoggedIn, refreshVoiceStatus]);
+
+  const startSession = useCallback(async () => {
+    if (sessionBusy) return;
+    setSessionBusy(true);
+    try {
+      const r = await api.voiceSessionStart();
+      setSessionActive(Boolean(r.session_active));
+      setRecEnabled(Boolean(r.recording));
+      if (r.text) setSessionText(r.text);
+      playB64Audio(r.audio, r.mime);
+      toast.success("Sesja głosowa rozpoczęta");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSessionBusy(false);
+    }
+  }, [sessionBusy, playB64Audio]);
+
+  const stopSession = useCallback(async () => {
+    if (sessionBusy) return;
+    setSessionBusy(true);
+    try {
+      const r = await api.voiceSessionStop();
+      setSessionActive(false);
+      if (r.text) setSessionText(r.text);
+      playB64Audio(r.audio, r.mime);
+      toast.success("Sesja głosowa zakończona");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSessionBusy(false);
+    }
+  }, [sessionBusy, playB64Audio]);
+
+  const toggleRec = useCallback(async (enabled: boolean) => {
+    try {
+      const r = await api.voiceRecToggle(enabled);
+      setRecEnabled(Boolean(r.enabled));
+      toast.success(enabled ? "Nagrywanie ON" : "Nagrywanie OFF");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }, []);
   const ask = useCallback(
     async (text: string) => {
       const clean = text.trim();
@@ -297,31 +370,15 @@ export function VoicePage() {
 
   /** 1 klaśnięcie — wybudzenie SHADOW do rozmowy (bez nasłuchu). */
   const onClapSingle = useCallback(() => {
-    setAwake(true);
-    if (state === "speaking") {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        /* ignore */
-      }
-      setState("idle");
-    }
-    toast.info("SHADOW obudzony. Klaśnij 2 razy, aby mówić.");
-  }, [state]);
+    if (sessionActive || sessionBusy) return;
+    void startSession();
+  }, [sessionActive, sessionBusy, startSession]);
 
   /** 2 klaśnięcia — przejście w nasłuchiwanie. */
   const onClapDouble = useCallback(() => {
-    setAwake(true);
-    if (state === "thinking" || state === "listening") return;
-    if (state === "speaking") {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        /* ignore */
-      }
-    }
-    startListening();
-  }, [state, startListening]);
+    if (!sessionActive || sessionBusy) return;
+    void stopSession();
+  }, [sessionActive, sessionBusy, stopSession]);
 
   const clapStatus = useClapDetector({
     enabled: clapEnabled && isLoggedIn,
@@ -379,6 +436,44 @@ export function VoicePage() {
                 label="Awatar SHADOW — kliknij, aby rozmawiać"
               />
             </div>
+
+            <Panel className="panel-soft p-3.5">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="grid h-9 w-9 place-items-center rounded-xl border border-[var(--border-strong)] bg-[var(--purple-bg)] text-[var(--primary-3)]">
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <div className="section-label">Sesja glosowa</div>
+                  <div className="text-[12.5px] text-[var(--muted)]">
+                    {sessionActive ? "Sesja aktywna" : "Sesja nieaktywna"}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Btn
+                  variant={sessionActive ? "danger-soft" : "primary"}
+                  size="sm"
+                  icon={sessionActive ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  onClick={sessionActive ? stopSession : startSession}
+                  disabled={sessionBusy}
+                >
+                  {sessionBusy ? "..." : sessionActive ? "Zakoncz sesje" : "Rozpocznij sesje"}
+                </Btn>
+                <button
+                  type="button"
+                  onClick={() => toggleRec(!recEnabled)}
+                  className={cn("btn btn-sm", recEnabled ? "btn-soft" : "btn-ghost")}
+                  aria-pressed={recEnabled}
+                  title="Nagrywanie na PC (screen + kamera + audio)"
+                >
+                  <Square className="h-3.5 w-3.5" />
+                  nagrywanie {recEnabled ? "ON" : "OFF"}
+                </button>
+              </div>
+              {sessionText ? (
+                <p className="mt-2 text-[12.5px] italic text-[var(--muted)]">{sessionText}</p>
+              ) : null}
+            </Panel>
 
             <Panel className="panel-soft p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">

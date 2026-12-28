@@ -415,6 +415,30 @@ export const api = {
     request<MiningReportRow[]>("mining", `/api/reports?period=${period}`, { auth: false, signal }),
   miningDailyReport: () =>
     request<{ ok: boolean; day?: string }>("mining", "/api/report/daily", { method: "POST", auth: false }),
+
+  /* voice */
+  voiceSessionStart: () =>
+    request<{ ok: boolean; session_active: boolean; recording?: boolean; text?: string; audio?: string; mime?: string }>(
+      "core",
+      "/api/voice/session/start",
+      { method: "POST", body: {} },
+    ),
+  voiceSessionStop: () =>
+    request<{ ok: boolean; session_active: boolean; text?: string; audio?: string; mime?: string }>(
+      "core",
+      "/api/voice/session/stop",
+      { method: "POST", body: {} },
+    ),
+  voiceRecToggle: (enabled: boolean) =>
+    request<{ ok: boolean; enabled: boolean }>("core", "/api/voice/rec/toggle", {
+      method: "POST",
+      body: { enabled },
+    }),
+  voiceStatus: () =>
+    request<{ ok: boolean; active: boolean; rec_enabled: boolean; greeting_count: number; farewell_count: number }>(
+      "core",
+      "/api/voice/status",
+    ),
 };
 
 export function errorMessage(err: unknown): string {
