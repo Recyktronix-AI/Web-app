@@ -63,3 +63,21 @@ export function formatBytes(bytes: number): string {
   const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
+
+export function humanizeAction(s?: string): string {
+  return (s || "Operacja").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+const RISK_LABELS: Record<string, string> = {
+  wysoki: "wysokie",
+  sredni: "średnie",
+  niski: "niskie",
+  high: "wysokie",
+  medium: "średnie",
+  low: "niskie",
+};
+
+export function riskLabel(s?: string): string {
+  if (!s) return "";
+  return RISK_LABELS[s.toLowerCase()] ?? s;
+}

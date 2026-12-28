@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { api, errorMessage, type DecisionRow } from "@/lib/shadow-api";
 import { useShadow } from "@/lib/shadow-store";
 import { useAsyncData } from "@/lib/hooks";
-import { formatDateTime, formatRelative } from "@/lib/format";
+import { formatDateTime, formatRelative, humanizeAction, riskLabel } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import {
   Badge,
@@ -196,10 +196,10 @@ export function MissionsPage() {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h2 className="font-display text-[15px] font-bold tracking-[0.05em] text-[var(--text)]">
-                              {row.akcja || "Operacja"}
+                              {humanizeAction(row.akcja)}
                             </h2>
                             <Badge tone={STATUS_TONE(status)}>{STATUS_LABEL[status] ?? status}</Badge>
-                            {row.ryzyko ? <Badge tone={RISK_TONE(row.ryzyko)}>ryzyko: {row.ryzyko}</Badge> : null}
+                            {row.ryzyko ? <Badge tone={RISK_TONE(row.ryzyko)}>Ryzyko: {riskLabel(row.ryzyko)}</Badge> : null}
                           </div>
                           {row.cel ? (
                             <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--text)]">

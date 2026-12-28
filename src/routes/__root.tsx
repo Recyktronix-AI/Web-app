@@ -16,7 +16,6 @@ import {
   MessageSquare,
   Mic,
   Palette,
-  Pickaxe,
   Plug,
   Settings,
   Shield,
@@ -55,7 +54,6 @@ export const NAV_GROUPS: { labelKey: TranslationKey; items: NavItemDef[] }[] = [
   {
     labelKey: "group.modules",
     items: [
-      { to: "/mining", labelKey: "nav.mining", icon: Pickaxe },
       { to: "/automations", labelKey: "nav.automations", icon: Workflow },
       { to: "/memory", labelKey: "nav.memory", icon: Database },
       { to: "/voice", labelKey: "nav.voice", icon: Mic },
@@ -77,7 +75,6 @@ const MOBILE_NAV: { to: string; label: string; icon: ComponentType<{ className?:
   { to: "/", label: "Start", icon: HomeIcon, exact: true },
   { to: "/pillars", label: "Filary", icon: Layers },
   { to: "/agents", label: "Persony", icon: Bot },
-  { to: "/mining", label: "Mining", icon: Pickaxe },
 ];
 
 function initials(name: string): string {
@@ -293,7 +290,7 @@ export function RootLayout() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="font-display text-[11px] font-bold tracking-[0.08em] text-[var(--text)]">SHADOW AI</div>
-                <div className="text-[10.5px] text-[var(--muted)]">Command Center · web</div>
+                <div className="text-[10.5px] text-[var(--muted)]">Olimp · web</div>
               </div>
               {isLoggedIn ? (
                 <>

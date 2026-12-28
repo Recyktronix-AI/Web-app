@@ -35,7 +35,7 @@ import {
 import { api, errorMessage, type DecisionRow } from "@/lib/shadow-api";
 import { useShadow } from "@/lib/shadow-store";
 import { useAsyncData } from "@/lib/hooks";
-import { formatNumber, formatRelative } from "@/lib/format";
+import { formatNumber, formatRelative, humanizeAction, riskLabel } from "@/lib/format";
 import {
   Badge,
   Btn,
@@ -63,8 +63,12 @@ const PROVIDER_LABELS: Record<string, string> = {
 
 const MINING_SERIES = [0.9, 1.1, 1.0, 1.3, 1.5, 1.4, 1.8, 2.0, 1.9, 2.3, 2.6, 2.84];
 
+const QUICK_COMMANDS = ["Status", "Raport dzienny", "Sprawdź marże", "Co nowego"];
+
+const toMs = (v?: number | null) => (v ? (v > 1e12 ? v : v * 1000) : 0);
+
 export function Home() {
-  const { user, isLoggedIn, language } = useShadow();
+  const { user, isLoggedIn, language, setLanguage } = useShadow();
   const apkInfo = useApkInfo();
   const navigate = useNavigate();
   const [prompt, setPrompt] = useState("");
@@ -78,6 +82,12 @@ export function Home() {
     isLoggedIn,
   );
   const wallet = useAsyncData(() => api.getWallet(), [isLoggedIn], isLoggedIn);
+  const allDecisions = useAsyncData(
+    (signal) => api.getDecisions(undefined, signal),
+    [isLoggedIn],
+    isLoggedIn,
+  );
+  const miningAlerts = useAsyncData((signal) => api.miningAlerts(signal), []);
   const userKey = userStorageKey(user);
   const prefs = useUserPrefs(userKey);
 
@@ -105,6 +115,18 @@ export function Home() {
     return list.filter((w) => String(w.status || "").toLowerCase() === "online").length;
   }, [workers.data]);
 
+  const missionsStats = useMemo(() => {
+    const rows = allDecisions.data?.decisions ?? [];
+    const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+    const closed = new Set(["done", "completed", "rejected", "failed", "cancelled"]);
+    const active = rows.filter((r) => !closed.has((r.status || "pending").toLowerCase())).length;
+    const doneWeek = rows.filter((r) => {
+      const s = (r.status || "").toLowerCase();
+      return (s === "done" || s === "completed") && toMs(r.decided_at) >= weekAgo;
+    }).length;
+    return { active, doneWeek };
+  }, [allDecisions.data]);
+
   const providers = useMemo(
     () => Object.entries(status.data?.providers ?? {}),
     [status.data],
@@ -130,15 +152,18 @@ export function Home() {
 
   const firstName = (user?.name || "").trim().split(/\s+/)[0] || "";
 
-  const ask = (e: FormEvent) => {
-    e.preventDefault();
-    const text = prompt.trim();
+  const sendCommand = (text: string) => {
     if (!isLoggedIn) {
       toast.info("Zaloguj się, aby wysłać polecenie do SHADOW.");
       navigate({ to: "/auth" });
       return;
     }
     navigate({ to: "/chat", search: { q: text || undefined, mode: undefined } });
+  };
+
+  const ask = (e: FormEvent) => {
+    e.preventDefault();
+    sendCommand(prompt.trim());
   };
 
   const decide = async (row: DecisionRow, approve: boolean) => {
@@ -160,7 +185,7 @@ export function Home() {
       value: providers.length ? `${providersActive}/${providers.length}` : "—",
       pct: providers.length ? systemPercent : 0,
     },
-    { label: "Filarów", value: `${PILLAR_ORDER.length}/${PILLAR_ORDER.length}`, pct: 100 },
+    { label: "Filary", value: `${PILLAR_ORDER.length}/${PILLAR_ORDER.length}`, pct: 100 },
     { label: "Persony", value: `${ALL_PERSONAS.length}/${ALL_PERSONAS.length}`, pct: 100 },
     { label: "Moduły", value: `${TECH_MODULES.length}/${TECH_MODULES.length}`, pct: 100, warm: true },
   ];
@@ -209,10 +234,22 @@ export function Home() {
               Wyślij do czatu
             </Btn>
           </form>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {QUICK_COMMANDS.map((cmd) => (
+              <button
+                key={cmd}
+                type="button"
+                onClick={() => sendCommand(cmd)}
+                className="rounded-full border border-[var(--border)] bg-[rgba(255,255,255,.03)] px-3 py-1 text-[11.5px] font-semibold text-[var(--text-2)] transition hover:border-[var(--border-strong)] hover:bg-[var(--purple-bg)] hover:text-[var(--text)]"
+              >
+                {cmd}
+              </button>
+            ))}
+          </div>
           <p className="mt-2 text-[11.5px] text-[var(--muted)]">
             {isLoggedIn
-              ? "Routingiem zajmuje się backend SHADOW — Ty wybierasz tryb lub zostawiasz AUTO."
-              : "Czat i pamięć wymagają konta. Bez logowania możesz przeglądać filary, persony i SHADOW MINING."}
+              ? "Routingiem zajmuje się backend SHADOW — wybierz tryb lub zostaw AUTO."
+              : "Czat i pamięć wymagają konta. Bez logowania możesz przeglądać filary i persony."}
           </p>
         </Panel>
 
@@ -254,8 +291,8 @@ export function Home() {
           </div>
         </Panel>
 
-        {/* SYSTEM / AKTYWNE AGENTY / SHADOW MINING */}
-        <div className="grid gap-4 md:grid-cols-3">
+        {/* SYSTEM / AKTYWNE AGENTY / INFRASTRUKTURA / MISJE */}
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {/* SYSTEM */}
           <Panel className="panel-pad flex flex-col gap-3">
             <div className="hud-section-head">
@@ -318,7 +355,24 @@ export function Home() {
               </div>
             </div>
             <div className="mt-auto flex items-center justify-between text-[11px] text-[var(--muted)]">
-              <span>Język: {language.toUpperCase()}</span>
+              <span className="inline-flex items-center gap-1.5">
+                Język:
+                {(["pl", "en"] as const).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setLanguage(lang)}
+                    className={cn(
+                      "rounded px-1.5 py-0.5 font-bold uppercase tracking-wide transition",
+                      language === lang
+                        ? "bg-[var(--purple-bg)] text-[var(--primary-3)]"
+                        : "text-[var(--muted)] hover:text-[var(--text)]",
+                    )}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </span>
               <button type="button" className="text-[var(--primary-3)] hover:underline" onClick={status.reload}>
                 Odśwież
               </button>
@@ -333,7 +387,7 @@ export function Home() {
               </span>
               <div className="min-w-0">
                 <div className="hud-section-title">Aktywne agenty</div>
-                <div className="hud-section-sub">{ALL_PERSONAS.length} person w gotowości</div>
+                <div className="hud-section-sub">{ALL_PERSONAS.length} persony w gotowości</div>
               </div>
             </div>
             <div className="flex flex-wrap items-end gap-2.5">
@@ -363,47 +417,116 @@ export function Home() {
             </Link>
           </Panel>
 
-          {/* SHADOW MINING */}
+          {/* INFRASTRUKTURA (HADES) — KPI zamiast SHADOW MINING */}
           <Panel className="panel-pad flex flex-col gap-3">
             <div className="hud-section-head">
               <span className="hud-section-icon">
                 <Pickaxe className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="hud-section-title">Shadow Mining</div>
-                <div className="hud-section-sub">Podgląd kopania (Mobile / Web)</div>
+                <div className="hud-section-title">Infrastruktura (HADES)</div>
+                <div className="hud-section-sub">Procesy i workery systemu</div>
               </div>
-              <span className="hud-pill-live">{workersOnline ? "AKTYWNE" : "BRAK DANYCH"}</span>
+              <span
+                className={cn(
+                  "hud-pill-live",
+                  workers.error ? "hud-pill-live--err" : workersOnline ? "" : "hud-pill-live--off",
+                )}
+              >
+                {workers.error ? "BŁĄD" : workersOnline ? "AKTYWNE" : "WYŁĄCZONE"}
+              </span>
             </div>
             <div className="flex items-end gap-4">
               <div className="min-w-0 flex-1">
-                <div className="text-[11px] text-[var(--muted)]">Workery online</div>
+                <div className="text-[11px] text-[var(--muted)]">Aktywne procesy</div>
                 <div className="font-display text-[22px] font-extrabold leading-tight text-[var(--text)]">
-                  {workersOnline === null ? "—" : `${workersOnline}/${workers.data?.length ?? 0}`}
-                  <span className="ml-1 text-[10px] font-bold tracking-[0.08em] text-[var(--primary-3)]">SZT.</span>
+                  {workersOnline ?? 0}/{workers.data?.length ?? "—"}
                 </div>
                 <Sparkline values={workersOnline ? MINING_SERIES : MINING_SERIES.map(() => 0)} height={44} />
               </div>
               <div className="flex shrink-0 flex-col gap-1.5 text-[11px]">
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[rgba(255,255,255,.03)] px-2.5 py-1.5">
-                  <span className="text-[var(--muted)]">Workery</span>
+                  <span className="text-[var(--muted)]">Procesy</span>
                   <span className="font-display text-[11px] font-bold text-[var(--text)]">
                     {workers.data?.length ?? "—"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[rgba(255,255,255,.03)] px-2.5 py-1.5">
-                  <span className="text-[var(--muted)]">Online</span>
+                  <span className="text-[var(--muted)]">Aktywne</span>
                   <span className="font-display text-[11px] font-bold text-[var(--green)]">
                     {workersOnline ?? "—"}
                   </span>
                 </div>
               </div>
             </div>
-            <Link to="/mining" className="btn btn-ghost btn-sm mt-auto self-start">
-              Otwórz SHADOW MINING <ArrowRight className="h-3.5 w-3.5" />
+            <div className="mt-auto flex items-center justify-between text-[11px] text-[var(--muted)]">
+              <span>
+                Stan:{" "}
+                <b className="text-[var(--text-2)]">
+                  {workers.error ? "błąd" : workersOnline ? "aktywne" : "wyłączone"}
+                </b>
+              </span>
+              <Link to="/pillars/$pillarId" params={{ pillarId: "HADES" }} className="text-[var(--primary-3)] hover:underline">
+                Filar HADES →
+              </Link>
+            </div>
+          </Panel>
+
+          {/* MISJE W TOKU */}
+          <Panel className="panel-pad flex flex-col gap-3">
+            <div className="hud-section-head">
+              <span className="hud-section-icon">
+                <ListChecks className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="hud-section-title">Misje w toku</div>
+                <div className="hud-section-sub">Decyzje i działania SHADOW</div>
+              </div>
+            </div>
+            <div className="flex items-end gap-4">
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] text-[var(--muted)]">Aktywne</div>
+                <div className="font-display text-[22px] font-extrabold leading-tight text-[var(--text)]">
+                  {isLoggedIn ? missionsStats.active : "—"}
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--muted)]">
+                  Ukończone w tym tyg.: <b className="text-[var(--text-2)]">{isLoggedIn ? missionsStats.doneWeek : "—"}</b>
+                </div>
+              </div>
+            </div>
+            <Link to="/missions" className="btn btn-ghost btn-sm mt-auto self-start">
+              Otwarte misje <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </Panel>
         </div>
+
+        {/* ALERTY KRYTYCZNE — tylko gdy są */}
+        {(miningAlerts.data?.length ?? 0) > 0 ? (
+          <Panel className="panel-pad flex flex-col gap-2">
+            <PanelHeader
+              icon={<Shield className="h-5 w-5" />}
+              title="Alerty krytyczne"
+              subtitle="Sygnały systemowe wymagające uwagi"
+            />
+            <div className="flex flex-col gap-1.5">
+              {miningAlerts.data!.slice(0, 5).map((a, i) => (
+                <div
+                  key={i}
+                  className="flex items-center gap-2.5 rounded-lg border border-[var(--border)] bg-[rgba(255,255,255,.03)] px-3 py-2 text-[12.5px] text-[var(--text-2)]"
+                >
+                  <span
+                    className={cn(
+                      "h-2 w-2 shrink-0 rounded-full",
+                      /crit|error|fatal/i.test(a.level) ? "bg-red-400" : "bg-amber-400",
+                    )}
+                    aria-hidden="true"
+                  />
+                  {a.msg}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        ) : null}
 
         {/* PUNKTY ZATWIERDZEŃ + STATUS SYSTEMU + MODUŁY */}
         <div className="grid gap-4 lg:grid-cols-2">
@@ -415,7 +538,9 @@ export function Home() {
               right={
                 isLoggedIn && pending.data ? (
                   <Badge tone={pending.data.decisions.length ? "amber" : "green"}>
-                    {pending.data.decisions.length} oczekuje
+                    {pending.data.decisions.length
+                      ? `Oczekuje: ${pending.data.decisions.length}`
+                      : "Brak oczekujących"}
                   </Badge>
                 ) : null
               }
@@ -449,11 +574,11 @@ export function Home() {
                   <div key={row.id} className="panel-soft p-3.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[13px] font-semibold text-[var(--text)]">
-                        {row.akcja || "Operacja"}
+                        {humanizeAction(row.akcja)}
                       </span>
                       {row.ryzyko ? (
                         <Badge tone={/wysok|high/i.test(row.ryzyko) ? "red" : /nisk|low/i.test(row.ryzyko) ? "green" : "amber"}>
-                          ryzyko: {row.ryzyko}
+                          Ryzyko: {riskLabel(row.ryzyko)}
                         </Badge>
                       ) : null}
                       <span className="ml-auto text-[11px] text-[var(--muted)]">
@@ -487,7 +612,8 @@ export function Home() {
                   </div>
                 ))}
                 <Link to="/missions" className="btn btn-ghost btn-sm mt-auto self-end">
-                  Wszystkie misje i zgody <ArrowRight className="h-3.5 w-3.5" />
+                  Pokaż wszystkie ({pending.data?.decisions.length ?? 0}){" "}
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             )}
@@ -501,7 +627,7 @@ export function Home() {
               right={
                 status.data ? (
                   <Badge tone={status.data.ready ? "green" : "amber"}>
-                    {status.data.ready ? "gotowy" : "ograniczony"}
+                    {status.data.ready ? "Gotowy" : "ograniczony"}
                   </Badge>
                 ) : null
               }
@@ -545,7 +671,7 @@ export function Home() {
                         ) : null}
                       </div>
                       <Badge tone={ok ? "green" : "muted"}>
-                        {typeof info.keys === "number" ? `${info.keys} ${info.keys === 1 ? "klucz" : "klucze"}` : ok ? "aktywny" : "brak"}
+                        {typeof info.keys === "number" ? `${info.keys} ${info.keys === 1 ? "klucz" : "kluczy"}` : ok ? "aktywny" : "brak"}
                       </Badge>
                     </div>
                   );
@@ -568,7 +694,7 @@ export function Home() {
                 <p className="text-[13px] leading-relaxed text-[var(--text-2)]">{mod.description}</p>
                 <div className="mt-auto flex items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] text-[var(--muted)]">
-                    filar {owner?.name} · {mod.ownerNames.join(" + ")}
+                    Filar {owner?.name} · {mod.ownerNames.join(" + ")}
                   </span>
                   {owner ? (
                     <Link to="/pillars/$pillarId" params={{ pillarId: owner.id }} className="btn btn-ghost btn-sm">
@@ -581,13 +707,12 @@ export function Home() {
           })}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(
             [
-              { to: "/mining", icon: Pickaxe, title: "SHADOW MINING", text: "Workery, urobek, koszt prądu i raporty." },
-              { to: "/automations", icon: Workflow, title: "Automatyzacje", text: "Powiadomienia, e-mail i news digest wg planu." },
+              { to: "/automations", icon: Workflow, title: "Automatyzacje", text: "Powiadomienia, e-mail i przegląd wiadomości wg planu." },
               { to: "/memory", icon: Shield, title: "Pamięć", text: "Wspólna pamięć długotrwała i notatki." },
-              { to: "/voice", icon: Mic, title: "Głos", text: "Awatar głosowy SHADOW z budzeniem „Shadow”." },
+              { to: "/voice", icon: Mic, title: "Rozmowa głosowa", text: "Ciągła rozmowa głosowa z SHADOW z budzeniem „Shadow”, udostępnianiem obrazu i sterowaniem." },
               {
                 to: "/api/apk/download",
                 icon: Download,
