@@ -243,6 +243,22 @@ export interface ProfileData {
 export interface HealthResponse {
   ok: boolean;
   service?: string;
+  uptime_sec?: number;
+  uptime?: string;
+  started_at?: string;
+}
+
+export interface PillarStatus {
+  status: "ok" | "off" | "warn" | "error" | "unknown" | string;
+  detail?: string;
+}
+
+export interface ActivityItem {
+  ts?: number;
+  kind?: string;
+  title?: string;
+  detail?: string;
+  status?: string;
 }
 
 /* mining */
@@ -347,6 +363,10 @@ export const api = {
       "core",
       "/api/status",
     ),
+  pillarStatus: (signal?: AbortSignal) =>
+    request<{ ok: boolean; pillars: Record<string, PillarStatus> }>("core", "/api/pillars/status", { signal }),
+  activity: (signal?: AbortSignal) =>
+    request<{ ok: boolean; items: ActivityItem[] }>("core", "/api/activity", { signal }),
   getIntegrations: () =>
     request<{ ok: boolean; integrations: Record<string, IntegrationStatus> }>("core", "/api/integrations"),
   getTools: () =>

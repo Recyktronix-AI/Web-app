@@ -88,6 +88,17 @@ export function Home() {
     isLoggedIn,
   );
   const miningAlerts = useAsyncData((signal) => api.miningAlerts(signal), []);
+  const pillarsStatus = useAsyncData(
+    (signal) => api.pillarStatus(signal),
+    [isLoggedIn],
+    isLoggedIn,
+  );
+  const activityFeed = useAsyncData(
+    (signal) => api.activity(signal),
+    [isLoggedIn],
+    isLoggedIn,
+  );
+  const healthInfo = useAsyncData(() => api.health(), []);
   const userKey = userStorageKey(user);
   const prefs = useUserPrefs(userKey);
 
@@ -268,18 +279,33 @@ export function Home() {
             <div className="grid flex-1 grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
               {PILLAR_ORDER.map((id) => {
                 const accent = PILLAR_ACCENTS[id];
+                const ps = pillarsStatus.data?.pillars?.[id]?.status;
+                const dotCls =
+                  ps === "ok"
+                    ? "bg-emerald-400"
+                    : ps === "warn"
+                      ? "bg-amber-400"
+                      : ps === "error"
+                        ? "bg-red-400"
+                        : "bg-zinc-500";
                 return (
                   <Link
                     key={id}
                     to="/pillars/$pillarId"
                     params={{ pillarId: id }}
-                    className="hud-tile"
+                    className="hud-tile relative"
                     style={{
                       borderColor: `${accent}66`,
                       background: `linear-gradient(180deg, ${accent}26, rgba(12,7,28,.86))`,
                     }}
-                    title={`${PILLARS[id].name} — ${PILLARS[id].domain}`}
+                    title={`${PILLARS[id].name} — ${PILLARS[id].domain}${pillarsStatus.data?.pillars?.[id]?.detail ? ` · ${pillarsStatus.data.pillars[id].detail}` : ""}`}
                   >
+                    {isLoggedIn ? (
+                      <span
+                        className={cn("absolute right-1.5 top-1.5 h-2 w-2 rounded-full", dotCls)}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     <span className="hud-tile-icon" style={{ color: accent }}>
                       <PillarIcon pillarId={id} className="h-7 w-7" />
                     </span>
@@ -354,6 +380,14 @@ export function Home() {
                 ))}
               </div>
             </div>
+            {healthInfo.data?.uptime || healthInfo.data?.started_at ? (
+              <div className="text-[10.5px] leading-relaxed text-[var(--muted)]">
+                Czas działania: <b className="text-[var(--text-2)]">{healthInfo.data.uptime ?? "—"}</b>
+                {healthInfo.data.started_at
+                  ? ` · Restart: ${new Date(healthInfo.data.started_at).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
+                  : ""}
+              </div>
+            ) : null}
             <div className="mt-auto flex items-center justify-between text-[11px] text-[var(--muted)]">
               <span className="inline-flex items-center gap-1.5">
                 Język:
@@ -680,6 +714,65 @@ export function Home() {
             )}
           </Panel>
         </div>
+
+        {/* OSTATNIA AKTYWNOŚĆ */}
+        <Panel className="panel-pad flex flex-col">
+          <PanelHeader
+            icon={<Activity className="h-5 w-5" />}
+            title="Ostatnia aktywność"
+            subtitle="Ostatnie zdarzenia systemu SHADOW"
+          />
+          {!isLoggedIn ? (
+            <EmptyState
+              icon={<Clock className="h-6 w-6" />}
+              title="Aktywność dostępna po zalogowaniu"
+              text="Feed zdarzeń jest przypisany do Twojego konta."
+              action={
+                <Link to="/auth" className="btn btn-primary btn-sm">
+                  Zaloguj się
+                </Link>
+              }
+            />
+          ) : activityFeed.loading && !activityFeed.data ? (
+            <Spinner label="Wczytuję aktywność…" />
+          ) : activityFeed.error ? (
+            <Note tone="red" icon={<X className="h-4 w-4" />}>
+              {activityFeed.error}
+            </Note>
+          ) : (activityFeed.data?.items.length ?? 0) === 0 ? (
+            <EmptyState
+              icon={<Activity className="h-6 w-6" />}
+              title="Brak ostatniej aktywności"
+              text="Gdy SHADOW podejmie działanie lub decyzję, pojawi się tutaj."
+            />
+          ) : (
+            <div className="flex flex-col divide-y divide-[var(--border)]">
+              {activityFeed.data!.items.slice(0, 8).map((it, i) => (
+                <div key={i} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[var(--primary-3)]" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[13px] font-semibold text-[var(--text)]">
+                        {humanizeAction(it.title)}
+                      </span>
+                      {it.status ? (
+                        <Badge tone={/done|approved|zatwierdz/i.test(it.status) ? "green" : /reject/i.test(it.status) ? "red" : "amber"}>
+                          {it.status}
+                        </Badge>
+                      ) : null}
+                      <span className="ml-auto shrink-0 text-[11px] text-[var(--muted)]">
+                        {it.ts ? formatRelative(toMs(it.ts)) : "—"}
+                      </span>
+                    </div>
+                    {it.detail ? (
+                      <p className="mt-0.5 truncate text-[12px] text-[var(--muted)]">{it.detail}</p>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
 
         {/* MODUŁY TECHNICZNE + SKRÓTY */}
         <div className="grid gap-3 md:grid-cols-3">
