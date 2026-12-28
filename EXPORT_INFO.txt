@@ -1,0 +1,4 @@
+Partial source export for SHADOW Command Center.
+Project ID: d10f411c-e7b9-4751-8d36-3a76ccec0e89
+Git ref: 523f8925089fcc062479b61cae587056358c0a03
+Contains only the source files listed in this archive; this is not a complete project backup.
