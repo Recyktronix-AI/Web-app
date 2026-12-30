@@ -9,7 +9,7 @@ import {
   Wrench,
   XCircle,
 } from "lucide-react";
-import { api } from "@/lib/shadow-api";
+import { api, errorMessage } from "@/lib/shadow-api";
 import { useShadow } from "@/lib/shadow-store";
 import { useAsyncData } from "@/lib/hooks";
 import { cn } from "@/lib/cn";
@@ -30,6 +30,9 @@ export function IntegrationsPage() {
   const { isLoggedIn } = useShadow();
   const [tab, setTab] = useState<"tools" | "modules">("tools");
   const [query, setQuery] = useState("");
+  const [bridgeBusy, setBridgeBusy] = useState(false);
+  const [bridgeNote, setBridgeNote] = useState<string | null>(null);
+  const [bridgeReply, setBridgeReply] = useState<string | null>(null);
 
   const health = useAsyncData(() => api.health(), []);
   const status = useAsyncData(() => api.getStatus(), [isLoggedIn], isLoggedIn);
@@ -58,10 +61,46 @@ export function IntegrationsPage() {
   const loading =
     status.loading || integrations.loading || tools.loading || modules.loading;
   const reloadAll = () => {
+    health.reload();
     status.reload();
     integrations.reload();
     tools.reload();
     modules.reload();
+  };
+
+  const sendBridgeTest = async () => {
+    if (!isLoggedIn) {
+      setBridgeNote("Zaloguj się, aby wysłać test statusu przez /api/chat.");
+      return;
+    }
+    setBridgeBusy(true);
+    setBridgeNote(null);
+    setBridgeReply(null);
+    const started = Date.now();
+    try {
+      const sessionKey = "shadow_web_session";
+      let sessionId = "web";
+      try {
+        sessionId = localStorage.getItem(sessionKey) || `web_${Date.now().toString(36)}`;
+        localStorage.setItem(sessionKey, sessionId);
+      } catch {
+        sessionId = "web";
+      }
+      const res = await api.chat({
+        text: "Status",
+        client: "web",
+        session_id: sessionId.slice(0, 40),
+      });
+      const elapsed = res.elapsed_sec ?? Math.round((Date.now() - started) / 100) / 10;
+      setBridgeReply(res.reply || "(pusta odpowiedź)");
+      setBridgeNote(
+        `Most odpowiedział w ${elapsed} s${res.used_fallback ? " · zapas pamięci" : ""}.`,
+      );
+    } catch (err) {
+      setBridgeNote(errorMessage(err));
+    } finally {
+      setBridgeBusy(false);
+    }
   };
 
   return (
@@ -83,6 +122,36 @@ export function IntegrationsPage() {
           ) : null
         }
       />
+
+      <Panel className="panel-pad mb-4">
+        <PanelHeader
+          icon={<Plug className="h-5 w-5" />}
+          title="Most APK — Web"
+          subtitle="Wspólne GET /api/health i POST /api/chat dla Web i Androida"
+          right={
+            <Badge tone={statusTone(health.data?.ok === true)}>
+              {health.data?.ok ? "połączony" : health.loading ? "…" : "brak odpowiedzi"}
+            </Badge>
+          }
+        />
+        <div className="flex flex-col gap-2 text-sm text-[var(--text-2)]">
+          <div className="flex items-center justify-between gap-2">
+            <span>Stan mostu</span>
+            <span>{health.data?.ok ? "w aplikacji web" : "oczekuje"}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>Kontrakt</span>
+            <span>/api/health · /api/chat</span>
+          </div>
+        </div>
+        <div className="mt-3">
+          <Btn variant="outline" size="sm" disabled={bridgeBusy} onClick={() => void sendBridgeTest()}>
+            {bridgeBusy ? "Wysyłam test…" : "Wyślij test statusu"}
+          </Btn>
+        </div>
+        {bridgeNote ? <Note className="mt-3">{bridgeNote}</Note> : null}
+        {bridgeReply ? <p className="mt-2 text-sm text-[var(--text)]">{bridgeReply}</p> : null}
+      </Panel>
 
       {!isLoggedIn ? (
         <LoginGate

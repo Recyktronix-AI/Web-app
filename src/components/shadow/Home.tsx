@@ -48,7 +48,6 @@ import {
   Spinner,
 } from "@/components/shadow/shared";
 import { Sparkline, Waveform } from "@/components/shadow/visuals";
-import { HeroTransformFx } from "@/components/shadow/HeroTransformFx";
 import { MarketRatesCompact } from "@/components/shadow/MarketRates";
 import { VisitorPanel } from "@/components/shadow/VisitorPanel";
 import { MESSENGERS, explorerUrl, messengerUrl, userStorageKey, useUserPrefs } from "@/lib/user-prefs";
@@ -161,8 +160,6 @@ export function Home() {
   const donutDash = 2 * Math.PI * 30;
   const donutOffset = donutDash * (1 - systemPercent / 100);
 
-  const firstName = (user?.name || "").trim().split(/\s+/)[0] || "";
-
   const sendCommand = (text: string) => {
     if (!isLoggedIn) {
       toast.info("Zaloguj się, aby wysłać polecenie do SHADOW.");
@@ -205,27 +202,18 @@ export function Home() {
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
       {/* ======================================================= LEWA KOLUMNA */}
       <div className="flex min-w-0 flex-col gap-4">
-        {/* HERO / AKTYWACJA */}
+        {/* ŚRODEK: grafika OLIMP */}
         <Link
           to="/chat"
-          className={cn("hud-hero block", isLoggedIn ? "hud-hero--user" : "hud-hero--guest")}
+          className="panel-art-link"
           data-testid={isLoggedIn ? "hero-logged" : "hero-guest"}
-          aria-label="SHADOW AI — aktywacja. Otwórz czat"
+          aria-label="OLIMP — PANEL STEROWANIA. Otwórz czat"
         >
-          {isLoggedIn && <HeroTransformFx />}
-          <div className="hud-hero-content">
-            <div className="hud-hero-title">
-              {firstName ? `AKTYWACJA SHADOW AI, ${firstName.toUpperCase()}` : "AKTYWACJA SHADOW AI"}
-            </div>
-            <div className="hud-hero-sub">
-              {isLoggedIn
-                ? "Drobinki budują postać SHADOW · System gotowy do współpracy"
-                : "Inicjalizacja systemu · Zaloguj się, aby przejść transformację"}
-            </div>
-            <div className="hud-hero-bar" aria-hidden="true">
-              <span />
-            </div>
-          </div>
+          <img
+            className="panel-art"
+            src="/assets/panel-graphic.png"
+            alt="OLIMP — PANEL STEROWANIA"
+          />
         </Link>
 
         {/* SZYBKIE POLECENIE */}

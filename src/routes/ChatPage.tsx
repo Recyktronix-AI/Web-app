@@ -66,6 +66,19 @@ function modeLabel(mode: string | null | undefined): string {
   return MODE_OPTIONS.find((m) => m.value === mode)?.label ?? mode.toUpperCase();
 }
 
+function webSessionId(): string {
+  const key = "shadow_web_session";
+  try {
+    const existing = localStorage.getItem(key);
+    if (existing && existing.length > 0 && existing.length <= 40) return existing;
+    const next = `web_${Date.now().toString(36)}`;
+    localStorage.setItem(key, next);
+    return next;
+  } catch {
+    return "web";
+  }
+}
+
 function normalizeHistory(messages: HistoryMessage[]): UiMessage[] {
   const out: UiMessage[] = [];
   messages.forEach((raw, idx) => {
@@ -347,6 +360,8 @@ export function ChatPage({ search }: { search: ChatSearch }) {
           mode: mode || undefined,
           lang: langCode(language),
           incognito: incognito || undefined,
+          client: "web",
+          session_id: webSessionId(),
         },
         controller.signal,
       );

@@ -224,7 +224,24 @@ export function VoicePage() {
       abortRef.current = controller;
       try {
         const res = await api.chat(
-          { text: clean, lang: language, incognito: incognito || undefined },
+          {
+            text: clean,
+            lang: language,
+            incognito: incognito || undefined,
+            client: "web",
+            session_id: (() => {
+              try {
+                const key = "shadow_web_session";
+                const existing = localStorage.getItem(key);
+                if (existing && existing.length <= 40) return existing;
+                const next = `web_${Date.now().toString(36)}`;
+                localStorage.setItem(key, next);
+                return next;
+              } catch {
+                return "web";
+              }
+            })(),
+          },
           controller.signal,
         );
         setReply(res.reply || "(pusta odpowiedź)");

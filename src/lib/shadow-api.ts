@@ -163,6 +163,9 @@ export interface ChatResponse {
   actions?: unknown;
   audio_base64?: string | null;
   audio_mime?: string | null;
+  elapsed_sec?: number;
+  used_fallback?: boolean;
+  session_id?: string | null;
 }
 
 export interface HistoryMessage {
@@ -374,9 +377,16 @@ export const api = {
 
   /* czat */
   chat: (
-    payload: { text: string; mode?: string; lang?: string; incognito?: boolean },
+    payload: {
+      text: string;
+      mode?: string;
+      lang?: string;
+      incognito?: boolean;
+      client?: "web" | "android";
+      session_id?: string;
+    },
     signal?: AbortSignal,
-  ) => request<ChatResponse>("core", "/api/chat", { method: "POST", body: payload, timeoutMs: 150000, signal }),
+  ) => request<ChatResponse>("core", "/api/chat", { method: "POST", body: payload, timeoutMs: 180000, signal }),
   chatHistory: (signal?: AbortSignal) =>
     request<{ ok: boolean; messages: HistoryMessage[] }>("core", "/api/chat/history", { signal }),
   translate: (text: string, to: string) =>
